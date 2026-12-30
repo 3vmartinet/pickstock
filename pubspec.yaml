@@ -35,7 +35,9 @@ dependencies:
 
   drift: ^2.34.3
   drift_flutter: ^0.3.1
-  sqlite3: ^3.5.2
+  # Not below 3.9.2: older ones can crash the app when it quits, see
+  # test/database_shutdown_test.dart.
+  sqlite3: ^3.9.2
   path_provider: ^2.1.6
 
   # Bulk ingest.
