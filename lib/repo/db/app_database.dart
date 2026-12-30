@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
+import 'package:pickstock/data/snapshot/depositary_filers.dart';
 import 'package:pickstock/data/snapshot/growth_metric.dart';
 import 'package:pickstock/extensions/object_extensions.dart';
 
@@ -39,7 +40,10 @@ part 'app_database.g.dart';
 /// tagging `NetIncomeLoss` — Caterpillar, Mastercard and Booking among them.
 ///
 /// 14 reads the twelve months to the newest 10-Q.
-const int extractorVersion = 14;
+///
+/// 15 puts average share counts filed in thousands or millions back into
+/// shares.
+const int extractorVersion = 15;
 
 /// The setting that records the one-off clean-up of prices quoted under the
 /// wrong symbol; see `_discardPricesQuotedPerSymbol`.
@@ -880,6 +884,9 @@ class AppDatabase extends _$AppDatabase {
       '  f.revenue AS revenue, f.net_income AS net_income, '
       '  f.operating_cash_flow AS operating_cash_flow, '
       // In the order SEC lists them, which puts the common stock first.
+      ///
+      /// Filers quoted per depositary share are left out: their count is not of
+      /// the share that is priced, so it says nothing about their size.
       "  (SELECT group_concat(symbol, ' ') FROM ("
       '     SELECT t.symbol FROM tickers t WHERE t.cik = c.cik'
       '     ORDER BY t.rowid)) AS symbols '
@@ -897,7 +904,8 @@ class AppDatabase extends _$AppDatabase {
     return [
       for (final row in rows)
         if (row.readNullable<String>('symbols') case final symbols?
-            when symbols.isNotEmpty)
+            when symbols.isNotEmpty &&
+                !depositaryFilerCiks.contains(row.read<String>('cik')))
           (
             cik: row.read<String>('cik'),
             name: row.read<String>('name'),

@@ -1,4 +1,5 @@
 import 'package:equatable/equatable.dart';
+import 'package:pickstock/data/snapshot/depositary_filers.dart';
 
 /// A company as SEC EDGAR identifies it.
 class Company extends Equatable {
@@ -32,6 +33,10 @@ class Company extends Equatable {
   /// enough to use. Tells a filer that stopped filing one from a filer that
   /// never did — both leave [sharesOutstanding] null.
   final DateTime? sharesLastFiled;
+
+  /// Whether the price quoted is for a depositary share standing for several
+  /// of the shares the filings count, so that the two cannot be multiplied.
+  bool get isQuotedPerDepositaryShare => depositaryFilerCiks.contains(cik);
 
   @override
   List<Object?> get props => [

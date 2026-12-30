@@ -298,7 +298,7 @@ Everything else comes out of the filings:
 
 | Figure | How |
 | --- | --- |
-| Market value | price × shares outstanding (`dei:EntityCommonStockSharesOutstanding` from the newest filing's cover, falling back to `us-gaap:CommonStockSharesOutstanding`; with no cover count at all, the diluted average from the newest 10-Q, then the fiscal year's) |
+| Market value | price × shares outstanding (`dei:EntityCommonStockSharesOutstanding` from the newest filing's cover, falling back to `us-gaap:CommonStockSharesOutstanding`; with no cover count at all, the diluted average from the newest 10-Q, then the fiscal year's); **Unknown** where the price is for a depositary share, see [below](#share-counts-that-do-not-fit-the-price) |
 | Enterprise value | market value + net debt: what an acquirer pays for the whole business, reported as context rather than used in the band; **Unknown** where the debt is |
 | Earnings per share | net income ÷ diluted weighted-average shares, the divisor the company itself reports against |
 | Stream | The median free cash flow margin after stock pay over up to ten years, applied to the latest revenue (the twelve months to the newest 10-Q where it is newer than the 10-K) — net income where there is no positive cash stream — brought down to the listed shares' stake in the group |
@@ -957,6 +957,29 @@ debug only, `PICKSTOCK_MOCK_DATA` work the same way. Extra arguments go to
 
 `--dart-define=PICKSTOCK_MOCK_DATA=true` swaps the filings for a fixture
 carrying Apple's filed figures, which is what most widget tests run against.
+### Share counts that do not fit the price
+
+**Counts filed in the wrong units.** Some filers tag their average share count
+as printed, in thousands or millions: McDonald's files 711 for 711 million,
+which made its earnings $12M a share, and Tempus AI 180,000 for 180 million,
+which made it a $12M company. Repay overshoots a thousandfold, and Taboola
+does so in some filings only. `ShareCountScale` puts these back into shares as
+the archive is read. A count is moved only by a clean power of a thousand,
+only when the cover of the same filing or the counts around it say so, and
+never when the filing's own profit and earnings per share agree with it, which
+is what keeps real reverse splits as filed. Checked in December 2026 on 554
+filers: 32 of the 384 picked as suspect had a wrong newest count and were
+corrected, and none of the 170 picked at random changed.
+
+**Depositary shares.** A US price can be for a depositary share standing for
+several of the ordinary shares the filings count: thirteen for BeOne, ten for
+Zai Lab. Neither the archive nor SEC's symbol list states the ratio, and
+ratios change, so for the ten filers in `depositaryFilerCiks` the market
+value, earnings per share and fair value are **unknown**, the report says why,
+and they are in no ranking. The list is kept by hand from 10-K cover pages, so
+a filer that starts listing such shares has to be added. Those whose
+depositary share stands for one ordinary share, like Teva, need no entry.
+
 It also swaps the database file for one in memory, so a fixture run never
 opens, migrates, seeds or writes `pickstock.sqlite`: watchlists, saved scans,
 settings and the chosen list start empty or at their defaults and are gone

@@ -4,6 +4,7 @@ import 'package:pickstock/data/snapshot/fiscal_quarter_figures.dart';
 import 'package:pickstock/data/snapshot/fiscal_year_figures.dart';
 import 'package:pickstock/data/snapshot/trailing_figures.dart';
 import 'package:pickstock/data/xbrl/xbrl_metric.dart';
+import 'package:pickstock/repo/sec/share_count_scale.dart';
 
 const String _factsKey = 'facts';
 const String _usGaapKey = 'us-gaap';
@@ -403,7 +404,8 @@ abstract final class CompanyFactsParser {
   /// makes a company look cheap. So where the annual balance sheet carries a
   /// debt or cash line the quarter's does not, the quarter's debt and cash
   /// are both left out and the annual ones stand.
-  static TrailingFigures? parseTrailing(Map<String, dynamic> facts) {
+  static TrailingFigures? parseTrailing(Map<String, dynamic> payload) {
+    final facts = ShareCountScale.corrected(payload);
     final reference = _trailingFlow(facts, XbrlMetric.operatingCashFlow);
     if (reference == null) return null;
     final end = reference.end;
@@ -690,7 +692,8 @@ abstract final class CompanyFactsParser {
   ///
   /// Years are those for which operating cash flow is known: without it there
   /// is no free cash flow and little worth reporting.
-  static List<FiscalYearFigures> parse(Map<String, dynamic> facts) {
+  static List<FiscalYearFigures> parse(Map<String, dynamic> payload) {
+    final facts = ShareCountScale.corrected(payload);
     final seriesByMetric = {
       for (final metric in XbrlMetric.values)
         metric: _annualSeries(facts, metric),

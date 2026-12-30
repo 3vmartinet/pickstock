@@ -1795,6 +1795,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get quoteService => 'The quote service refused the request.';
 
   @override
+  String get valuationDepositaryShare =>
+      'The share price is for an American depositary share, which stands for several of the shares its filings count. The ratio is not on file, so its market value and fair value are unknown.';
+
+  @override
   String get verdictUndervalued => 'Undervalued';
 
   @override

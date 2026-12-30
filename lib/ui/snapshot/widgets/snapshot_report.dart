@@ -495,9 +495,7 @@ class _ValuationContent extends StatelessWidget {
     final canBeValued = context.select<SnapshotViewModel, bool>(
       (viewModel) => viewModel.canBeValued,
     );
-    if (!canBeValued) {
-      return Text(context.strings.valuationNoShareCount).muted().small();
-    }
+    if (!canBeValued) return const _CannotBeValued();
 
     final hasPrice = context.select<SnapshotViewModel, bool>(
       (viewModel) => viewModel.pricePerShare != null,
@@ -561,13 +559,17 @@ class _ExpectationsSection extends StatelessWidget {
     final hasExpectation = context.select<SnapshotViewModel, bool>(
       (viewModel) => viewModel.growthExpectation != null,
     );
+    final canBeValued = context.select<SnapshotViewModel, bool>(
+      (viewModel) => viewModel.canBeValued,
+    );
     // On its own tab now, so an absent price leaves an empty screen rather
     // than a gap under the valuation. Same way in as the valuation offers.
     if (!hasExpectation) {
       return _Section(
         icon: LucideIcons.target,
         title: context.strings.sectionExpectations,
-        child: const _NoPriceYet(),
+        // Asking for a price is no use where no price would be enough.
+        child: canBeValued ? const _NoPriceYet() : const _CannotBeValued(),
       );
     }
 
@@ -579,6 +581,24 @@ class _ExpectationsSection extends StatelessWidget {
       // asks, which is the check on taking any single target seriously.
       child: const _ExpectationsContent(),
     );
+  }
+}
+
+/// Why no price could be turned into a value: there is no share count, or the
+/// one on file is not of the share that is priced.
+class _CannotBeValued extends StatelessWidget {
+  const _CannotBeValued();
+
+  @override
+  Widget build(BuildContext context) {
+    final isDepositary = context.select<SnapshotViewModel, bool>(
+      (viewModel) => viewModel.isQuotedPerDepositaryShare,
+    );
+    return Text(
+      isDepositary
+          ? context.strings.valuationDepositaryShare
+          : context.strings.valuationNoShareCount,
+    ).muted().small();
   }
 }
 

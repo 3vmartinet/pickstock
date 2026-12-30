@@ -563,6 +563,7 @@
   "quoteTimedOut": "The quote service did not answer in time.",
   "quoteService": "The quote service refused the request.",
 
+  "valuationDepositaryShare": "The share price is for an American depositary share, which stands for several of the shares its filings count. The ratio is not on file, so its market value and fair value are unknown.",
   "verdictUndervalued": "Undervalued",
   "verdictFairlyValued": "Fairly valued",
   "verdictOvervalued": "Overvalued",

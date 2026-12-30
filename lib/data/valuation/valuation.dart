@@ -49,7 +49,7 @@ class Valuation extends Equatable {
     // that many times too high.
     final yearDiluted = _dilutedSharesOf(snapshot);
     final outstanding = shareCountOf(snapshot);
-    final diluted = yearDiluted ?? snapshot.company.sharesOutstanding;
+    final diluted = yearDiluted ?? outstanding;
     // What the business sells and owes now, from the newest quarter where it
     // is newer than the annual report; the year's otherwise.
     final revenue = trailing?.revenue ?? latest.revenue;
@@ -577,12 +577,20 @@ class Valuation extends Equatable {
   /// one, the diluted average otherwise — the same resolution the valuation
   /// itself makes, so a report can ask whether a company can be valued
   /// without building one.
+  ///
+  /// `null` as well where the price is for a depositary share: the count on
+  /// file is then of other shares than the one priced, and no figure struck
+  /// on the two together means anything.
   static double? shareCountOf(FinancialSnapshot snapshot) =>
-      snapshot.company.sharesOutstanding ?? _dilutedSharesOf(snapshot);
+      snapshot.company.isQuotedPerDepositaryShare
+      ? null
+      : snapshot.company.sharesOutstanding ?? _dilutedSharesOf(snapshot);
 
   /// The diluted average, the newest quarter's where there is one.
   static double? _dilutedSharesOf(FinancialSnapshot snapshot) =>
-      snapshot.trailing?.dilutedShares ?? snapshot.latest.dilutedShares;
+      snapshot.company.isQuotedPerDepositaryShare
+      ? null
+      : snapshot.trailing?.dilutedShares ?? snapshot.latest.dilutedShares;
 
   /// The latest operating margin less its median over the last
   /// [CashFlowModel.horizon] years, or `null` where there are fewer than two

@@ -1155,6 +1155,10 @@ class SnapshotViewModel extends ChangeNotifier {
     return Valuation.shareCountOf(current) != null;
   }
 
+  /// Whether the reason it cannot is that the price is for a depositary share.
+  bool get isQuotedPerDepositaryShare =>
+      snapshot?.company.isQuotedPerDepositaryShare ?? false;
+
   /// Takes the price as typed, keeping it whether or not it parses so the field
   /// never fights the user mid-entry.
   ///
