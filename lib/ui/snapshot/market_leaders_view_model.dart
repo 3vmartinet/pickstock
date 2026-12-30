@@ -5,10 +5,14 @@ export 'package:pickstock/repo/sec/ticker_directory_repo.dart'
 import 'package:pickstock/repo/sec/ticker_directory_repo.dart'
     show primarySymbol;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/widgets.dart';
 import 'package:get_it/get_it.dart';
 import 'package:pickstock/data/quote/quote.dart';
 import 'package:pickstock/data/snapshot/company.dart';
+import 'package:pickstock/data/snapshot/company_size.dart';
+import 'package:pickstock/data/snapshot/market_leader.dart';
+import 'package:pickstock/data/snapshot/sector_ranking.dart';
 import 'package:pickstock/data/snapshot/sic_sector.dart';
 import 'package:pickstock/extensions/object_extensions.dart';
 import 'package:pickstock/repo/db/app_database.dart';
@@ -23,16 +27,13 @@ PriceRepo get _priceRepo => GetIt.I.get<PriceRepo>();
 QuoteRepo get _quoteRepo => GetIt.I.get<QuoteRepo>();
 BulkPriceRefresh get _bulkPrices => GetIt.I.get<BulkPriceRefresh>();
 
-/// How many companies each ranking lists.
-const int marketLeaderCount = 10;
-
-/// How many of a sector's companies are priced. They are drawn in turn from
+/// How many of a sector's companies are quoted. They are drawn in turn from
 /// the sector's largest by each measure of size the filings give before a
 /// price is known: earnings and cash flow track market value most closely,
 /// and revenue catches the thin-margin giants they miss, such as retailers
 /// and distributors. The three overlap heavily, so they are interleaved until
-/// this many distinct companies are found, comfortably more than the ten the
-/// ranking shows.
+/// this many distinct companies are found. Every other company is ranked too,
+/// at whatever price is already stored for it.
 const int _perSector = 15;
 
 /// The same, across every filer, so a giant without an industry code still
@@ -42,7 +43,7 @@ const int _overall = 25;
 
 /// How long a price may stand for the sector rankings before it is asked for
 /// again. Longer than [quoteFreshness]: ranking ten companies by size does
-/// not turn on the day's moves, and the sectors together hold nearly two
+/// not turn on the day's moves, and the sectors together ask for nearly two
 /// hundred companies, which is minutes of the quote budget to price.
 const Duration sectorPriceGuard = Duration(hours: 24);
 
@@ -53,32 +54,13 @@ const Set<int> _excludedSics = {6221};
 /// How many years old a company's latest filing may be and still count.
 const int _maxFilingAgeYears = 3;
 
-/// One company in a ranking, valued at the last price known for it.
-class MarketLeader {
-  const MarketLeader({
-    required this.company,
-    required this.quote,
-    required this.shares,
-    required this.sector,
-  });
-
-  final Company company;
-  final Quote quote;
-  final double shares;
-
-  /// The sector its industry code falls in, or `null` for none.
-  final SicSector? sector;
-
-  /// Price times shares: what the market says the equity is worth.
-  double get marketCap => quote.pricePerShare * shares;
-}
-
-/// A company worth pricing, and how soon its price goes stale.
-class _Candidate {
-  const _Candidate({
+/// A company that can be ranked once a price is known for it.
+class _Filer {
+  const _Filer({
     required this.company,
     required this.shares,
     required this.sector,
+    required this.isCandidate,
     required this.isOverall,
     required this.netIncome,
   });
@@ -87,25 +69,34 @@ class _Candidate {
   final double shares;
   final SicSector? sector;
 
+  /// Large enough by its filings to be worth a quote, and to stand in the
+  /// overall ranking.
+  final bool isCandidate;
+
   /// Drawn for the overall ranking, which is kept to [quoteFreshness].
   final bool isOverall;
 
   final double netIncome;
 }
 
-/// The largest companies by market value, overall and within each sector,
-/// for the empty report pane.
+/// The largest companies by market value, overall and within each sector and
+/// size, for the empty report pane.
 ///
-/// Which companies to price is read from the filings: the largest of each
-/// sector by earnings, cash flow and revenue. Stored prices go up first, so
-/// the rankings are on screen at once, offline and without a key; stale ones
-/// are then re-quoted one at a time, paced like the list's own pricing, and
-/// the rankings re-sort as each arrives.
+/// Every company with a stored price, a share count that goes with it and a
+/// recent filing is ranked in its sector, at the latest price known for it,
+/// however old. Which companies to ask a price for is read from the filings
+/// instead: the largest of each sector by earnings, cash flow and revenue.
+/// Stored prices go up first, so the rankings are on screen at once, offline
+/// and without a key; stale ones among those candidates are then re-quoted
+/// one at a time, paced like the list's own pricing.
+///
+/// Prices are saved all over the app: by the list's tiles, a scan, an open
+/// report and the day's closes as well as from here. The rankings listen for
+/// all of them and are built again from the store, which costs no quote.
 ///
 /// Where the day's closes are loaded in bulk, a stored price is never stale,
 /// a typed one included: the rankings are a screen, and a screen is about the
-/// day, so only a company with no price at all is quoted. When the closes land, the stored
-/// prices are read again and the rankings re-sort on them.
+/// day, so only a company with no price at all is quoted.
 class MarketLeadersViewModel extends ChangeNotifier {
   /// Whether stale prices are re-quoted. Off in tests, for the same reason as
   /// [ListValuationViewModel.isEnabled].
@@ -115,22 +106,31 @@ class MarketLeadersViewModel extends ChangeNotifier {
     if (GetIt.I.isRegistered<BulkPriceRefresh>()) {
       _bulkPrices.addListener(_onBulkPrices);
     }
+    _priceChanges = _priceRepo.changes.listen((_) => _onPricesChanged());
   }
 
-  /// Every stored price moved at once, so the rankings are read again — from
-  /// the store, which costs no quote.
+  late final StreamSubscription<void> _priceChanges;
+
+  /// The day's closes cover nearly every company, so a round of quotes still
+  /// under way is asking for prices that have just arrived. It ends, and the
+  /// next one asks only for what the closes left out.
   void _onBulkPrices() {
     if (_isDisposed) return;
     _loadedAt = null;
-    // Never shown yet: the first showing reads the new prices anyway.
-    if (!_hasLoaded && !_isLoading) return;
+    _startRound();
     if (_isLoading) {
-      // The read under way may have taken yesterday's prices; one more after
-      // it takes today's.
-      _isReloadPending = true;
-      return;
+      _queueRun(asksForQuotes: true);
+    } else if (_hasLoaded) {
+      unawaited(ensureFresh());
     }
-    unawaited(ensureFresh());
+    // Never shown yet: the first showing reads the new prices anyway.
+  }
+
+  void _onPricesChanged() {
+    // Before the companies are known there is nothing to price, and the
+    // first load reads the prices after them.
+    if (_isDisposed || _filers.isEmpty) return;
+    unawaited(_readPrices());
   }
 
   /// Whether the day's closes are loaded in bulk, which makes every stored
@@ -138,70 +138,198 @@ class MarketLeadersViewModel extends ChangeNotifier {
   static bool get _hasBulkPrices =>
       GetIt.I.isRegistered<BulkPriceRefresh>() && _bulkPrices.isConfigured;
 
-  final Map<String, MarketLeader> _byCik = {};
+  List<_Filer> _filers = const [];
+  Map<String, Quote> _prices = const {};
+  List<MarketLeader> _leaders = const [];
+  List<SectorRanking> _sectorRankings = const [];
+  CompanySize _selectedSize = CompanySize.mega;
+  List<(SicSector, SizeGroup)> _selectedGroups = const [];
+
   bool _isLoading = false;
   bool _hasLoaded = false;
   bool _isDisposed = false;
-  bool _isReloadPending = false;
   DateTime? _loadedAt;
+
+  /// Whether the load under way goes on to ask for quotes.
+  bool _isAsking = false;
+
+  /// Asked for during a load, which it follows, and whether it asks for
+  /// quotes.
+  bool _isRunQueued = false;
+  bool _isQueuedAsking = false;
+
+  /// Companies the current round of quotes got no price for. Kept when a data
+  /// update makes the round start over, so that none is asked for twice.
+  final Set<String> _unanswered = {};
+
+  /// When that round began: a price typed since is the reader's latest word.
+  DateTime _roundStartedAt = DateTime.now();
+
+  /// The read of stored prices under way, and whether one changed during it.
+  Future<void>? _priceRead;
+  bool _isPriceReadStale = false;
 
   /// Whether the first read of stored prices is still under way.
   bool get isLoading => _isLoading && !_hasLoaded;
 
   /// The largest companies of all, largest first.
-  List<MarketLeader> get leaders => _ranked(_byCik.values);
+  List<MarketLeader> get leaders => _leaders;
 
-  /// The largest companies in [sector], largest first.
-  List<MarketLeader> leadersIn(SicSector sector) =>
-      _ranked(_byCik.values.where((leader) => leader.sector == sector));
+  /// The largest companies of each sector and size, in the sector filter's
+  /// order. The same list until its content changes.
+  List<SectorRanking> get sectorRankings => _sectorRankings;
 
-  /// The sectors with at least one priced company, in the filter's order.
-  List<SicSector> get sectors => [
-    for (final sector in SicSector.values)
-      if (_byCik.values.any((leader) => leader.sector == sector)) sector,
-  ];
+  /// The size the sector rankings are shown for. Kept here rather than in the
+  /// pane, which goes away while the window is too narrow for it.
+  CompanySize get selectedSize => _selectedSize;
 
-  static List<MarketLeader> _ranked(Iterable<MarketLeader> leaders) {
-    final ranked = leaders.toList()
-      ..sort((a, b) => b.marketCap.compareTo(a.marketCap));
-    return ranked.take(marketLeaderCount).toList();
+  void selectSize(CompanySize size) {
+    if (size == _selectedSize) return;
+    _selectedSize = size;
+    _selectGroups();
+    _notify();
   }
+
+  /// The sectors that have companies of [selectedSize], with those companies.
+  /// The same list until the size or the rankings change.
+  List<(SicSector, SizeGroup)> get selectedGroups => _selectedGroups;
+
+  void _selectGroups() => _selectedGroups = [
+    for (final ranking in _sectorRankings)
+      if (ranking.groupOf(_selectedSize) case final group?)
+        (ranking.sector, group),
+  ];
 
   /// Loads the rankings unless they were loaded within [quoteFreshness].
   ///
   /// Called each time the empty pane is shown, so coming back to it after a
   /// while brings the prices up to date without re-asking on every visit.
   Future<void> ensureFresh() async {
-    if (_isLoading) return;
     final loadedAt = _loadedAt;
     if (loadedAt != null &&
         DateTime.now().difference(loadedAt) < quoteFreshness) {
       return;
     }
+    if (_isLoading && _isAsking) return;
+    _startRound();
+    if (_isLoading) {
+      _queueRun(asksForQuotes: true);
+    } else {
+      await _run(asksForQuotes: true);
+    }
+  }
+
+  /// Ranks on the figures a data update has just swapped in.
+  ///
+  /// Asks for no quote of its own: new filings are no reason to spend any.
+  /// During a round of quotes, that round starts over with the new companies,
+  /// and skips the prices it has already fetched.
+  Future<void> reloadFigures() async {
+    if (_isLoading) {
+      _queueRun(asksForQuotes: _isAsking);
+    } else if (_hasLoaded) {
+      await _run(asksForQuotes: false);
+    }
+  }
+
+  void _startRound() {
+    _unanswered.clear();
+    _roundStartedAt = DateTime.now();
+  }
+
+  void _queueRun({required bool asksForQuotes}) {
+    _isRunQueued = true;
+    _isQueuedAsking |= asksForQuotes;
+  }
+
+  Future<void> _run({required bool asksForQuotes}) async {
     _isLoading = true;
-    _loadedAt = DateTime.now();
+    _isAsking = asksForQuotes;
+    if (asksForQuotes) _loadedAt = DateTime.now();
     _notify();
     try {
-      final stale = await _readStored(await _candidates());
+      _filers = await _readFilers();
+      await _readPrices();
       _hasLoaded = true;
       _notify();
-      if (isRefreshEnabled && _quoteRepo.isConfigured) await _refresh(stale);
+      if (asksForQuotes && isRefreshEnabled && _quoteRepo.isConfigured) {
+        await _refresh(_staleCandidates());
+      }
     } catch (error) {
       logWarning(() => 'Market leaders could not be read: $error');
     } finally {
       _hasLoaded = true;
       _isLoading = false;
+      _isAsking = false;
       _notify();
     }
-    if (_isReloadPending && !_isDisposed) {
-      _isReloadPending = false;
-      unawaited(ensureFresh());
+    if (_isRunQueued && !_isDisposed) {
+      final isAsking = _isQueuedAsking;
+      _isRunQueued = false;
+      _isQueuedAsking = false;
+      unawaited(_run(asksForQuotes: isAsking));
     }
   }
 
-  /// The companies worth pricing: the largest of each sector, and of all of
-  /// them, by each measure of size the filings give.
-  Future<List<_Candidate>> _candidates() async {
+  /// Reads every stored price and ranks on them. Prices that change during
+  /// the read are read once more before it completes.
+  Future<void> _readPrices() {
+    if (_priceRead case final underWay?) {
+      _isPriceReadStale = true;
+      return underWay;
+    }
+    return _priceRead = _readPricesUntilSettled().whenComplete(
+      () => _priceRead = null,
+    );
+  }
+
+  Future<void> _readPricesUntilSettled() async {
+    try {
+      do {
+        _isPriceReadStale = false;
+        _prices = await _priceRepo.allPrices();
+      } while (_isPriceReadStale && !_isDisposed);
+      if (_rank()) _notify();
+    } catch (error) {
+      logWarning(() => 'Stored prices could not be read: $error');
+    }
+  }
+
+  /// Builds both rankings from scratch, so a company whose price was cleared
+  /// or whose figures were replaced leaves them. Returns whether either
+  /// changed.
+  bool _rank() {
+    final candidates = <MarketLeader>[];
+    final priced = <MarketLeader>[];
+    for (final filer in _filers) {
+      final quote = _prices[filer.company.cik];
+      if (quote == null) continue;
+      final leader = MarketLeader(
+        company: filer.company,
+        quote: quote,
+        shares: filer.shares,
+        sector: filer.sector,
+      );
+      priced.add(leader);
+      if (filer.isCandidate) candidates.add(leader);
+    }
+
+    final leaders = MarketLeader.largest(candidates);
+    final sectorRankings = SectorRanking.rank(priced);
+    final isSameOverall = listEquals(leaders, _leaders);
+    final isSameBySector = listEquals(sectorRankings, _sectorRankings);
+    if (!isSameOverall) _leaders = leaders;
+    if (!isSameBySector) {
+      _sectorRankings = sectorRankings;
+      _selectGroups();
+    }
+    return !isSameOverall || !isSameBySector;
+  }
+
+  /// Every company that can be ranked, marking those worth a quote: the
+  /// largest of each sector, and of all of them, by each measure of size the
+  /// filings give.
+  Future<List<_Filer>> _readFilers() async {
     final year = DateTime.now().year;
     final samples = [
       for (final sample in await _database.sizeSamples(
@@ -210,6 +338,14 @@ class MarketLeadersViewModel extends ChangeNotifier {
       ))
         if (!_excludedSics.contains(sample.sic)) sample,
     ];
+
+    final sectors = [for (final sample in samples) SicSector.of(sample.sic)];
+    final bySector = <SicSector, List<SizeSample>>{};
+    for (final (index, sample) in samples.indexed) {
+      if (sectors[index] case final sector?) {
+        (bySector[sector] ??= []).add(sample);
+      }
+    }
 
     List<SizeSample> largest(
       Iterable<SizeSample> pool,
@@ -239,19 +375,14 @@ class MarketLeadersViewModel extends ChangeNotifier {
 
     final overall = pick(samples, _overall);
     final chosen = {...overall};
-    for (final sector in SicSector.values) {
-      chosen.addAll(
-        pick(
-          samples.where((sample) => SicSector.of(sample.sic) == sector),
-          _perSector,
-        ),
-      );
+    for (final pool in bySector.values) {
+      chosen.addAll(pick(pool, _perSector));
     }
 
     return [
-      for (final sample in chosen)
+      for (final (index, sample) in samples.indexed)
         if (primarySymbol(sample.symbols) case final ticker?)
-          _Candidate(
+          _Filer(
             company: Company(
               ticker: ticker,
               cik: sample.cik,
@@ -260,56 +391,76 @@ class MarketLeadersViewModel extends ChangeNotifier {
               sharesOutstanding: sample.shares,
             ),
             shares: sample.shares,
-            sector: SicSector.of(sample.sic),
+            sector: sectors[index],
+            isCandidate: chosen.contains(sample),
             isOverall: overall.contains(sample),
             netIncome: sample.netIncome ?? 0,
           ),
     ];
   }
 
-  /// Puts every candidate with a stored price into the rankings, and returns
-  /// the ones whose price should be asked for again: the overall ranking's
-  /// first, then the rest, each largest first so the heads of the rankings
-  /// settle soonest.
-  Future<List<_Candidate>> _readStored(List<_Candidate> candidates) async {
-    final stored = await Future.wait(
-      candidates.map((candidate) => _priceRepo.priceFor(candidate.company.cik)),
-    );
-    final stale = <(_Candidate, double)>[];
-    final hasBulkPrices = _hasBulkPrices;
-    for (final (index, candidate) in candidates.indexed) {
-      final quote = stored[index];
-      if (quote != null) _put(candidate, quote);
-      final guard = candidate.isOverall ? quoteFreshness : sectorPriceGuard;
-      if (_isStale(quote, guard, hasBulkPrices: hasBulkPrices)) {
-        // Unpriced companies rank behind every priced one, by earnings.
-        final size = quote == null
-            ? candidate.netIncome / double.maxFinite
-            : quote.pricePerShare * candidate.shares;
-        stale.add((candidate, size));
-      }
+  /// The candidates whose price should be asked for again: the overall
+  /// ranking's first, then the rest, each largest first so the heads of the
+  /// rankings settle soonest.
+  List<_Filer> _staleCandidates() {
+    final stale = <(_Filer, double)>[];
+    for (final filer in _filers) {
+      if (!filer.isCandidate || !_isDue(filer)) continue;
+      final quote = _prices[filer.company.cik];
+      // Unpriced companies rank behind every priced one, by earnings.
+      final size = quote == null
+          ? filer.netIncome / double.maxFinite
+          : quote.pricePerShare * filer.shares;
+      stale.add((filer, size));
     }
     stale.sort((a, b) {
       if (a.$1.isOverall != b.$1.isOverall) return a.$1.isOverall ? -1 : 1;
       return b.$2.compareTo(a.$2);
     });
-    return [for (final (candidate, _) in stale) candidate];
+    return [for (final (filer, _) in stale) filer];
   }
 
-  Future<void> _refresh(List<_Candidate> stale) async {
-    for (final (index, candidate) in stale.indexed) {
-      if (_isDisposed) return;
+  /// Whether [filer]'s price should be asked for, as things stand now.
+  bool _isDue(_Filer filer) {
+    if (_unanswered.contains(filer.company.cik)) return false;
+    final stored = _prices[filer.company.cik];
+    // Stored prices keep whole seconds only, so a typed one may read as up to
+    // a second older than it is.
+    if (stored != null &&
+        !stored.isQuoted &&
+        stored.asOf.isAfter(
+          _roundStartedAt.subtract(const Duration(seconds: 1)),
+        )) {
+      return false;
+    }
+    return _isStale(
+      stored,
+      filer.isOverall ? quoteFreshness : sectorPriceGuard,
+      hasBulkPrices: _hasBulkPrices,
+    );
+  }
+
+  /// Saves a new quote for each of [stale] in turn. The rankings hear of each
+  /// one as they do of any other price. Ends early once another load waits.
+  Future<void> _refresh(List<_Filer> stale) async {
+    for (final (index, filer) in stale.indexed) {
+      if (_isDisposed || _isRunQueued) return;
       if (index > 0) await Future<void>.delayed(listQuoteSpacing);
       final wait = _quoteRepo.timeUntilSlot;
       if (wait > Duration.zero) await Future<void>.delayed(wait);
-      if (_isDisposed) return;
-      final company = candidate.company;
+      if (_isDisposed || _isRunQueued) return;
+      // A round takes minutes: the reader may have typed this price, or opened
+      // this company's report, since it began.
+      if (!_isDue(filer)) continue;
+      final company = filer.company;
+      final before = _prices[company.cik];
       try {
         final quote = await _quoteRepo.quoteFor(company.ticker);
+        // Priced by someone else while the answer was on its way.
+        if (await _priceRepo.priceFor(company.cik) != before) continue;
         await _priceRepo.save(company.cik, quote);
-        _put(candidate, quote);
-        _notify();
       } on QuoteException catch (error) {
+        _unanswered.add(company.cik);
         logWarning(() => 'Market leader quote ${company.ticker}: $error');
         // A spent budget, a bulk run or no network will refuse the rest too;
         // the stored prices stay up and the next visit tries again.
@@ -320,15 +471,6 @@ class MarketLeadersViewModel extends ChangeNotifier {
         }
       }
     }
-  }
-
-  void _put(_Candidate candidate, Quote quote) {
-    _byCik[candidate.company.cik] = MarketLeader(
-      company: candidate.company,
-      quote: quote,
-      shares: candidate.shares,
-      sector: candidate.sector,
-    );
   }
 
   /// Due a new quote when there is none, or, without the day's closes in
@@ -356,6 +498,7 @@ class MarketLeadersViewModel extends ChangeNotifier {
   @override
   void dispose() {
     _isDisposed = true;
+    unawaited(_priceChanges.cancel());
     if (GetIt.I.isRegistered<BulkPriceRefresh>()) {
       _bulkPrices.removeListener(_onBulkPrices);
     }

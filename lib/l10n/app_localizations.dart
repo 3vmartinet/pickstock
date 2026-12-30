@@ -1123,6 +1123,54 @@ abstract class AppLocalizations {
   /// **'Transport'**
   String get sectorTransport;
 
+  /// No description provided for @companySizeMega.
+  ///
+  /// In en, this message translates to:
+  /// **'Mega cap'**
+  String get companySizeMega;
+
+  /// No description provided for @companySizeLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'Large cap'**
+  String get companySizeLarge;
+
+  /// No description provided for @companySizeMid.
+  ///
+  /// In en, this message translates to:
+  /// **'Mid cap'**
+  String get companySizeMid;
+
+  /// No description provided for @companySizeSmall.
+  ///
+  /// In en, this message translates to:
+  /// **'Small cap'**
+  String get companySizeSmall;
+
+  /// No description provided for @companySizeMicro.
+  ///
+  /// In en, this message translates to:
+  /// **'Micro cap'**
+  String get companySizeMicro;
+
+  /// No description provided for @companySizeRangeFrom.
+  ///
+  /// In en, this message translates to:
+  /// **'{from} or more'**
+  String companySizeRangeFrom(String from);
+
+  /// No description provided for @companySizeRangeBetween.
+  ///
+  /// In en, this message translates to:
+  /// **'{from} to {to}'**
+  String companySizeRangeBetween(String from, String to);
+
+  /// No description provided for @companySizeRangeUpTo.
+  ///
+  /// In en, this message translates to:
+  /// **'{to} or less'**
+  String companySizeRangeUpTo(String to);
+
   /// No description provided for @sectorAll.
   ///
   /// In en, this message translates to:
@@ -1404,6 +1452,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Largest by sector'**
   String get idleSectorLeadersTitle;
+
+  /// No description provided for @idleSizeEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No sector has a company of this size with a known price.'**
+  String get idleSizeEmpty;
 
   /// No description provided for @idleLeadersNote.
   ///
@@ -2653,6 +2707,12 @@ abstract class AppLocalizations {
   /// **'No share count is on file for this company, so its value cannot be split per share.'**
   String get valuationNoShareCount;
 
+  /// No description provided for @valuationDepositaryShare.
+  ///
+  /// In en, this message translates to:
+  /// **'The share price is for an American depositary share, which stands for several of the shares its filings count. The ratio is not on file, so its market value and fair value are unknown.'**
+  String get valuationDepositaryShare;
+
   /// No description provided for @quoteLive.
   ///
   /// In en, this message translates to:
@@ -2724,12 +2784,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The quote service refused the request.'**
   String get quoteService;
-
-  /// No description provided for @valuationDepositaryShare.
-  ///
-  /// In en, this message translates to:
-  /// **'The share price is for an American depositary share, which stands for several of the shares its filings count. The ratio is not on file, so its market value and fair value are unknown.'**
-  String get valuationDepositaryShare;
 
   /// No description provided for @verdictUndervalued.
   ///

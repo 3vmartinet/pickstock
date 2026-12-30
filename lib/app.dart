@@ -117,13 +117,15 @@ class _PickStockAppViewState extends State<_PickStockAppView> {
   ///
   /// The blocking load used to do this by accident — shutting the app tore
   /// every screen down and built it again. Loaded in the background, the
-  /// screens stay up, so the list and the open report are told instead.
+  /// screens stay up, so the list, the open report and the rankings
+  /// are told instead.
   void _onIngestChanged() {
     final revision = _ingest.dataRevision;
     if (revision == _dataRevision) return;
     _dataRevision = revision;
     context.read<BrowseViewModel>().ensureCurrent();
     unawaited(context.read<SnapshotViewModel>().reloadFigures());
+    unawaited(context.read<MarketLeadersViewModel>().reloadFigures());
     // The tiles' scores too: settled against the figures they were read
     // with, they would otherwise disagree with the report until the research
     // queue or the day's closes next moved.

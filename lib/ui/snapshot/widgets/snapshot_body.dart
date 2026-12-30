@@ -27,11 +27,10 @@ class SnapshotBody extends StatelessWidget {
       (viewModel) => viewModel.reportTab,
     );
 
-    // The loaded report scrolls itself, so its header and tabs can stay pinned
-    // above the part that moves. The other states are a single card and scroll
-    // as a whole.
-    if (state is SnapshotLoaded) {
-      return Align(
+    return switch (state) {
+      // Scrolls itself, so its header and tabs can stay pinned above the part
+      // that moves.
+      SnapshotLoaded(:final snapshot) => Align(
         alignment: Alignment.topCenter,
         child: ConstrainedBox(
           constraints: const BoxConstraints(
@@ -43,23 +42,39 @@ class SnapshotBody extends StatelessWidget {
             // A new key builds a new scroll position, so opening a tab starts
             // at the top of it rather than wherever the last one was left, and
             // switching companies starts fresh at the top of the new report.
-            key: ValueKey('${state.snapshot.company.cik}-$tab'),
+            key: ValueKey('${snapshot.company.cik}-$tab'),
             child: const SnapshotReport(),
           ),
         ),
-      );
-    }
-
-    final body = switch (state) {
-      SnapshotLoading() => const SnapshotLoadingView(),
-      SnapshotFailed() => const SnapshotFailureView(),
-      _ => const SnapshotIdleView(),
+      ),
+      // Scrolls itself too: it is long, and does not build every row at first.
+      SnapshotIdle() => const SnapshotIdleView(
+        key: ValueKey(SnapshotIdle),
+      ).animate().fadeIn(duration: ThemeRepo.entranceDuration),
+      SnapshotLoading() => const _StatusPane(
+        key: ValueKey(SnapshotLoading),
+        child: SnapshotLoadingView(),
+      ),
+      SnapshotFailed() => const _StatusPane(
+        key: ValueKey(SnapshotFailed),
+        child: SnapshotFailureView(),
+      ),
     };
+  }
+}
 
+/// A single card, scrolled as a whole.
+///
+/// Keyed by the state it shows, so switching states replays the entrance
+/// rather than morphing one layout into the next.
+class _StatusPane extends StatelessWidget {
+  const _StatusPane({required this.child, super.key});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
     return SingleChildScrollView(
-      // Keyed on the state's runtime type so switching states replays the
-      // entrance rather than morphing one layout into the next.
-      key: ValueKey(state.runtimeType),
       padding: context.pagePadding,
       child: Align(
         alignment: Alignment.topCenter,
@@ -67,7 +82,7 @@ class SnapshotBody extends StatelessWidget {
           constraints: const BoxConstraints(
             maxWidth: ThemeRepo.contentMaxWidth,
           ),
-          child: body.animate().fadeIn(duration: ThemeRepo.entranceDuration),
+          child: child.animate().fadeIn(duration: ThemeRepo.entranceDuration),
         ),
       ),
     );

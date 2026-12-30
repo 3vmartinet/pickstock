@@ -59,6 +59,26 @@ class ThemeRepo {
   static const double reportTickerWidth = 72;
   static const double reportFigureWidth = 128;
 
+  /// The empty report pane. Its introduction is held to a readable line, and
+  /// the lists below it to two sector rankings side by side.
+  static const double idleProseMaxWidth = 480;
+  static const double idleSectionMaxWidth = 960;
+  static const double recentNameMaxWidth = 180;
+
+  /// The narrowest a sector's ranking gets before the second column goes.
+  static const double sectorColumnMinWidth = 400;
+
+  /// How far out of view the pane builds its rows once a control in it has had
+  /// the focus: all of them, at any text size.
+  static const double idleCacheExtent = 100000;
+
+  /// Below this row width the relative-size bar is dropped, so the name keeps
+  /// its room.
+  static const double leaderBarMinRowWidth = 520;
+  static const double leaderBarWidth = 120;
+  static const double leaderBarHeight = 6;
+  static const double leaderCapWidth = 96;
+
   /// The jobs panel: wide enough for a report's name and its date on one
   /// line, and capped so a long history scrolls rather than filling the app.
   static const double jobsPanelWidth = 360;

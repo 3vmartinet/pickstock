@@ -243,6 +243,37 @@ Companies that cannot be ranked sort last and show `—`. Growth is computed in
 SQL, once per ordering, because ranking ten thousand companies otherwise means
 pulling every fiscal year they have into memory.
 
+### The largest companies, by sector and size
+
+Until a company is picked, the right-hand side shows the companies opened last
+and the largest by market value: ten overall, then up to ten in each sector, for
+the company size picked in the **tabs** above the sectors.
+
+| Size | Market value |
+| --- | --- |
+| Mega cap | $40B or more |
+| Large cap | $10B to $40B |
+| Mid cap | $3B to $10B |
+| Small cap | over $1B, below $3B |
+| Micro cap | $1B or less |
+
+A value on a boundary belongs to the larger size, except $1B, which is micro.
+The exact value decides, not the rounded one shown. A sector with nobody of the
+picked size is left out, and each bar measures a company against the largest **of
+its sector and size**. The app starts on the mega caps and keeps the size picked
+until it is closed.
+
+A row of **sector buttons** scrolls to a sector without hiding the others, and
+moves the keyboard's focus there too, so Tab goes on with that sector.
+
+Every company whose market value is known is ranked in its sector, at the latest
+price known, however old; it also needs a filing from the last three years, and
+commodity trusts are left out. That asks for no quote: prices are requested only for the
+largest companies by earnings, cash flow and revenue, about 180 of them. So the
+smaller sizes fill up once [the day's closes](#a-price-for-every-company-once-a-day)
+are loaded; without them they show only what has been priced so far. A price
+saved anywhere in the app moves its company to the right size at once.
+
 ### Valuation: the one number that is not in EDGAR
 
 EDGAR files financial statements, not quotes, so the share price comes from
@@ -415,8 +446,8 @@ than yesterday's close. From then on the **tiles judge from the stored
 close** without a quote each, the **scan values from it** and finishes in
 seconds rather than three quarters of an hour, and the **largest-by-value
 rankings** read it too: a stored close is never re-quoted there, Finnhub is
-asked only about a ranked company with no stored price, and the rankings
-re-sort themselves when the day's closes land. Their market value uses the
+asked only about one of the largest companies by earnings, cash flow and
+revenue that has no stored price, and the rankings re-sort themselves when the day's closes land. Their market value uses the
 valuation's share count — the cover count, then the newest 10-Q's diluted
 count, then the year's — so a filer with no cover count that has split since
 its 10-K is sized right. Opening a company still asks Finnhub for a live
@@ -926,6 +957,29 @@ figure is carried. Measured on the 224 largest valued filers in November 2026:
 
 The worked example says when its figures come from a quarter.
 
+### Share counts that do not fit the price
+
+**Counts filed in the wrong units.** Some filers tag their average share count
+as printed, in thousands or millions: McDonald's files 711 for 711 million,
+which made its earnings $12M a share, and Tempus AI 180,000 for 180 million,
+which made it a $12M company. Repay overshoots a thousandfold, and Taboola
+does so in some filings only. `ShareCountScale` puts these back into shares as
+the archive is read. A count is moved only by a clean power of a thousand,
+only when the cover of the same filing or the counts around it say so, and
+never when the filing's own profit and earnings per share agree with it, which
+is what keeps real reverse splits as filed. Checked in December 2026 on 554
+filers: 32 of the 384 picked as suspect had a wrong newest count and were
+corrected, and none of the 170 picked at random changed.
+
+**Depositary shares.** A US price can be for a depositary share standing for
+several of the ordinary shares the filings count: thirteen for BeOne, ten for
+Zai Lab. Neither the archive nor SEC's symbol list states the ratio, and
+ratios change, so for the ten filers in `depositaryFilerCiks` the market
+value, earnings per share and fair value are **unknown**, the report says why,
+and they are in no ranking. The list is kept by hand from 10-K cover pages, so
+a filer that starts listing such shares has to be added. Those whose
+depositary share stands for one ordinary share, like Teva, need no entry.
+
 ### Fiscal-year attribution
 
 A fact's `fy` is the fiscal year of the **filing**, not of the value: a 10-K
@@ -957,29 +1011,6 @@ debug only, `PICKSTOCK_MOCK_DATA` work the same way. Extra arguments go to
 
 `--dart-define=PICKSTOCK_MOCK_DATA=true` swaps the filings for a fixture
 carrying Apple's filed figures, which is what most widget tests run against.
-### Share counts that do not fit the price
-
-**Counts filed in the wrong units.** Some filers tag their average share count
-as printed, in thousands or millions: McDonald's files 711 for 711 million,
-which made its earnings $12M a share, and Tempus AI 180,000 for 180 million,
-which made it a $12M company. Repay overshoots a thousandfold, and Taboola
-does so in some filings only. `ShareCountScale` puts these back into shares as
-the archive is read. A count is moved only by a clean power of a thousand,
-only when the cover of the same filing or the counts around it say so, and
-never when the filing's own profit and earnings per share agree with it, which
-is what keeps real reverse splits as filed. Checked in December 2026 on 554
-filers: 32 of the 384 picked as suspect had a wrong newest count and were
-corrected, and none of the 170 picked at random changed.
-
-**Depositary shares.** A US price can be for a depositary share standing for
-several of the ordinary shares the filings count: thirteen for BeOne, ten for
-Zai Lab. Neither the archive nor SEC's symbol list states the ratio, and
-ratios change, so for the ten filers in `depositaryFilerCiks` the market
-value, earnings per share and fair value are **unknown**, the report says why,
-and they are in no ranking. The list is kept by hand from 10-K cover pages, so
-a filer that starts listing such shares has to be added. Those whose
-depositary share stands for one ordinary share, like Teva, need no entry.
-
 It also swaps the database file for one in memory, so a fixture run never
 opens, migrates, seeds or writes `pickstock.sqlite`: watchlists, saved scans,
 settings and the chosen list start empty or at their defaults and are gone

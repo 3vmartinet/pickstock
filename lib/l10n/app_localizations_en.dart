@@ -760,6 +760,36 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sectorTransport => 'Transport';
 
   @override
+  String get companySizeMega => 'Mega cap';
+
+  @override
+  String get companySizeLarge => 'Large cap';
+
+  @override
+  String get companySizeMid => 'Mid cap';
+
+  @override
+  String get companySizeSmall => 'Small cap';
+
+  @override
+  String get companySizeMicro => 'Micro cap';
+
+  @override
+  String companySizeRangeFrom(String from) {
+    return '$from or more';
+  }
+
+  @override
+  String companySizeRangeBetween(String from, String to) {
+    return '$from to $to';
+  }
+
+  @override
+  String companySizeRangeUpTo(String to) {
+    return '$to or less';
+  }
+
+  @override
   String get sectorAll => 'All';
 
   @override
@@ -977,6 +1007,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get idleSectorLeadersTitle => 'Largest by sector';
+
+  @override
+  String get idleSizeEmpty =>
+      'No sector has a company of this size with a known price.';
 
   @override
   String idleLeadersNote(String date) {
@@ -1751,6 +1785,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'No share count is on file for this company, so its value cannot be split per share.';
 
   @override
+  String get valuationDepositaryShare =>
+      'The share price is for an American depositary share, which stands for several of the shares its filings count. The ratio is not on file, so its market value and fair value are unknown.';
+
+  @override
   String quoteLive(String time) {
     return 'Live · $time';
   }
@@ -1793,10 +1831,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get quoteService => 'The quote service refused the request.';
-
-  @override
-  String get valuationDepositaryShare =>
-      'The share price is for an American depositary share, which stands for several of the shares its filings count. The ratio is not on file, so its market value and fair value are unknown.';
 
   @override
   String get verdictUndervalued => 'Undervalued';

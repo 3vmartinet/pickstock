@@ -69,16 +69,31 @@ const String _databaseName = 'pickstock';
 /// price: enough to pick which companies are worth pricing to find the
 /// largest ones. Figures in dollars, `null` where not filed; [symbols] in the
 /// order SEC's directory lists them.
-typedef SizeSample = ({
-  String cik,
-  String name,
-  int? sic,
-  double shares,
-  double? revenue,
-  double? netIncome,
-  double? operatingCashFlow,
-  List<String> symbols,
-});
+///
+/// A class and not a record: records are type-checked field by field wherever
+/// they pass through a closure, which made choosing among these take 22 to 25 ms
+/// instead of 5 to 7, more than a frame.
+class SizeSample {
+  const SizeSample({
+    required this.cik,
+    required this.name,
+    required this.sic,
+    required this.shares,
+    required this.revenue,
+    required this.netIncome,
+    required this.operatingCashFlow,
+    required this.symbols,
+  });
+
+  final String cik;
+  final String name;
+  final int? sic;
+  final double shares;
+  final double? revenue;
+  final double? netIncome;
+  final double? operatingCashFlow;
+  final List<String> symbols;
+}
 
 /// One SEC filer.
 @DataClassName('CompanyRow')
@@ -869,6 +884,9 @@ class AppDatabase extends _$AppDatabase {
   /// earnings and cash flow stay the year's; they only pick which companies
   /// are worth pricing. The year bounds leave out filers that stopped filing
   /// and the odd year typed wrong.
+  ///
+  /// Filers quoted per depositary share are left out: their count is not of
+  /// the share that is priced, so it says nothing about their size.
   Future<List<SizeSample>> sizeSamples({
     required int fromYear,
     required int toYear,
@@ -884,9 +902,6 @@ class AppDatabase extends _$AppDatabase {
       '  f.revenue AS revenue, f.net_income AS net_income, '
       '  f.operating_cash_flow AS operating_cash_flow, '
       // In the order SEC lists them, which puts the common stock first.
-      ///
-      /// Filers quoted per depositary share are left out: their count is not of
-      /// the share that is priced, so it says nothing about their size.
       "  (SELECT group_concat(symbol, ' ') FROM ("
       '     SELECT t.symbol FROM tickers t WHERE t.cik = c.cik'
       '     ORDER BY t.rowid)) AS symbols '
@@ -906,7 +921,7 @@ class AppDatabase extends _$AppDatabase {
         if (row.readNullable<String>('symbols') case final symbols?
             when symbols.isNotEmpty &&
                 !depositaryFilerCiks.contains(row.read<String>('cik')))
-          (
+          SizeSample(
             cik: row.read<String>('cik'),
             name: row.read<String>('name'),
             sic: row.readNullable<int>('sic'),
@@ -1188,6 +1203,13 @@ class AppDatabase extends _$AppDatabase {
       sharePrices,
     )..where((row) => row.cik.equals(cik))).getSingleOrNull();
   }
+
+  /// The last price of every filer that has one.
+  Future<List<SharePriceRow>> allPrices() => select(sharePrices).get();
+
+  /// Fires after every write to the stored prices, whoever made it.
+  Stream<void> get priceChanges =>
+      tableUpdates(TableUpdateQuery.onTable(sharePrices));
 
   /// Records a price for [cik], replacing any earlier entry.
   Future<void> savePrice(

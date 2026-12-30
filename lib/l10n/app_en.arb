@@ -222,6 +222,20 @@
   "sectorConsumer": "Consumer",
   "sectorCommunications": "Media & telecom",
   "sectorTransport": "Transport",
+
+  "companySizeMega": "Mega cap",
+  "companySizeLarge": "Large cap",
+  "companySizeMid": "Mid cap",
+  "companySizeSmall": "Small cap",
+  "companySizeMicro": "Micro cap",
+  "companySizeRangeFrom": "{from} or more",
+  "@companySizeRangeFrom": { "placeholders": { "from": { "type": "String" } } },
+  "companySizeRangeBetween": "{from} to {to}",
+  "@companySizeRangeBetween": {
+    "placeholders": { "from": { "type": "String" }, "to": { "type": "String" } }
+  },
+  "companySizeRangeUpTo": "{to} or less",
+  "@companySizeRangeUpTo": { "placeholders": { "to": { "type": "String" } } },
   "sectorAll": "All",
   "sectorNarrowedCount": "{selected}/{total}",
   "@sectorNarrowedCount": { "placeholders": { "selected": { "type": "int" }, "total": { "type": "int" } } },
@@ -286,6 +300,7 @@
   "idleRecentTitle": "Recently viewed",
   "idleLeadersTitle": "Largest by market value",
   "idleSectorLeadersTitle": "Largest by sector",
+  "idleSizeEmpty": "No sector has a company of this size with a known price.",
   "idleLeadersNote": "Share price × shares outstanding. Prices as of {date}.",
   "@idleLeadersNote": { "placeholders": { "date": { "type": "String" } } },
 
@@ -548,6 +563,7 @@
   "footnotePriceSource": "Prices come from Finnhub and are cached until they go stale; typing over one replaces it. Everything else is from the filings.",
   "valuationNoShareCount": "No share count is on file for this company, so its value cannot be split per share.",
 
+  "valuationDepositaryShare": "The share price is for an American depositary share, which stands for several of the shares its filings count. The ratio is not on file, so its market value and fair value are unknown.",
   "quoteLive": "Live · {time}",
   "@quoteLive": { "placeholders": { "time": { "type": "String" } } },
   "quoteStale": "Last quote · {time}",
@@ -563,7 +579,6 @@
   "quoteTimedOut": "The quote service did not answer in time.",
   "quoteService": "The quote service refused the request.",
 
-  "valuationDepositaryShare": "The share price is for an American depositary share, which stands for several of the shares its filings count. The ratio is not on file, so its market value and fair value are unknown.",
   "verdictUndervalued": "Undervalued",
   "verdictFairlyValued": "Fairly valued",
   "verdictOvervalued": "Overvalued",
